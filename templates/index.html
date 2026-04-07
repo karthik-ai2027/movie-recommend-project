@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CineMatch – Movie Recommender</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d0d1a;
+      color: #e0e0f0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a1a3e 0%, #0d0d1a 100%);
+      border-bottom: 1px solid #2a2a5e;
+      padding: 28px 40px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .logo { font-size: 2rem; }
+    header h1 { font-size: 1.8rem; font-weight: 700; color: #c084fc; letter-spacing: 1px; }
+    header p  { color: #94a3b8; font-size: 0.9rem; margin-top: 3px; }
+
+    /* ── Hero Search ── */
+    .hero {
+      background: linear-gradient(135deg, #1e1b4b 0%, #0f0f2d 100%);
+      padding: 60px 40px;
+      text-align: center;
+    }
+    .hero h2 { font-size: 2.2rem; font-weight: 800; margin-bottom: 10px; }
+    .hero h2 span { color: #f59e0b; }
+    .hero p { color: #94a3b8; margin-bottom: 36px; font-size: 1.05rem; }
+
+    .search-box {
+      max-width: 640px;
+      margin: 0 auto;
+      position: relative;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 18px 24px;
+      font-size: 1.1rem;
+      background: #1e1e3f;
+      border: 2px solid #4338ca;
+      border-radius: 50px;
+      color: #e0e0f0;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .search-box input:focus {
+      border-color: #c084fc;
+      box-shadow: 0 0 0 4px rgba(192,132,252,.15);
+    }
+    .search-box button {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      border: none; border-radius: 50px;
+      padding: 11px 28px; font-size: 1rem; font-weight: 600;
+      color: #fff; cursor: pointer; transition: opacity .2s;
+    }
+    .search-box button:hover { opacity: .85; }
+
+    /* Autocomplete */
+    #suggestions {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      background: #1e1e3f; border: 1px solid #4338ca; border-radius: 12px;
+      max-height: 220px; overflow-y: auto; z-index: 100; display: none;
+    }
+    #suggestions div {
+      padding: 11px 20px; cursor: pointer; font-size: .95rem;
+      transition: background .15s;
+    }
+    #suggestions div:hover { background: #2d2d5e; }
+
+    /* ── Main Content ── */
+    main { max-width: 1100px; margin: 0 auto; padding: 50px 30px; }
+
+    /* Status messages */
+    #status { text-align: center; padding: 20px; color: #94a3b8; font-size: 1rem; }
+    #status.error { color: #f87171; }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block; width: 28px; height: 28px;
+      border: 3px solid #4338ca; border-top-color: #c084fc;
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Matched tag */
+    #matched-title {
+      text-align: center; margin-bottom: 30px; display: none;
+    }
+    #matched-title span {
+      background: #1e1b4b; border: 1px solid #4338ca;
+      padding: 8px 20px; border-radius: 20px;
+      color: #a5b4fc; font-size: .95rem;
+    }
+    #matched-title strong { color: #f59e0b; }
+
+    /* Results Grid */
+    #results {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: #12122a;
+      border: 1px solid #2a2a5e;
+      border-radius: 16px;
+      padding: 22px;
+      transition: transform .2s, border-color .2s, box-shadow .2s;
+      animation: fadeIn .4s ease both;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: #7c3aed;
+      box-shadow: 0 8px 30px rgba(124,58,237,.2);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-rank {
+      font-size: .75rem; font-weight: 700; letter-spacing: 1px;
+      color: #7c3aed; text-transform: uppercase; margin-bottom: 8px;
+    }
+    .card-title {
+      font-size: 1.1rem; font-weight: 700; color: #e0e0f0;
+      margin-bottom: 10px; line-height: 1.3;
+    }
+    .card-genres {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
+    }
+    .genre-tag {
+      background: #1e1b4b; color: #a5b4fc;
+      font-size: .72rem; padding: 3px 10px;
+      border-radius: 20px; border: 1px solid #3730a3;
+    }
+    .card-meta {
+      display: flex; gap: 14px; align-items: center;
+      font-size: .85rem; color: #64748b;
+    }
+    .card-meta .year  { color: #94a3b8; }
+    .card-meta .rating { color: #f59e0b; font-weight: 600; }
+    .sim-bar {
+      margin-top: 14px; background: #1e1e3f;
+      border-radius: 20px; height: 6px; overflow: hidden;
+    }
+    .sim-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #7c3aed, #a855f7);
+      border-radius: 20px;
+      transition: width 1s ease;
+    }
+    .sim-label {
+      font-size: .72rem; color: #64748b;
+      margin-top: 5px; text-align: right;
+    }
+
+    /* Popular movies chips */
+    .popular-section { text-align: center; margin-top: 30px; }
+    .popular-section p { color: #64748b; font-size: .85rem; margin-bottom: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip {
+      background: #1e1e3f; border: 1px solid #3730a3;
+      color: #a5b4fc; padding: 6px 16px; border-radius: 20px;
+      font-size: .82rem; cursor: pointer; transition: all .2s;
+    }
+    .chip:hover { background: #2d2d5e; border-color: #7c3aed; color: #c084fc; }
+
+    footer {
+      text-align: center; padding: 30px;
+      color: #334155; font-size: .8rem;
+      border-top: 1px solid #1e1e3f; margin-top: 60px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">🎬</div>
+  <div>
+    <h1>CineMatch</h1>
+    <p>AI-Powered Movie Recommendation System</p>
+  </div>
+</header>
+
+<!-- Hero -->
+<div class="hero">
+  <h2>Discover Your Next <span>Favourite Film</span></h2>
+  <p>Enter a movie you love and we'll find similar ones using content-based AI</p>
+
+  <div class="search-box">
+    <input type="text" id="movieInput" placeholder="e.g. The Dark Knight, Inception, Spirited Away…"
+           autocomplete="off"/>
+    <button onclick="fetchRecs()">Find →</button>
+    <div id="suggestions"></div>
+  </div>
+</div>
+
+<!-- Main -->
+<main>
+  <div id="status"></div>
+  <div id="matched-title"><span>Showing recommendations for: <strong id="matchedText"></strong></span></div>
+  <div id="results"></div>
+
+  <div class="popular-section" id="popularSection">
+    <p>Try one of these popular titles:</p>
+    <div class="chips" id="chips"></div>
+  </div>
+</main>
+
+<footer>CineMatch — Built with Python, Flask, TF-IDF, and Cosine Similarity &nbsp;|&nbsp; Content-Based Filtering Project</footer>
+
+<script>
+  // Inject titles from Flask
+  const ALL_TITLES = {{ titles | safe }};
+
+  const POPULAR = [
+    "The Dark Knight","Inception","The Godfather","Spirited Away",
+    "Parasite","Interstellar","Pulp Fiction","The Matrix","Gladiator","La La Land"
+  ];
+
+  // Populate chips
+  const chipsCon = document.getElementById("chips");
+  POPULAR.forEach(t => {
+    const c = document.createElement("div");
+    c.className = "chip";
+    c.textContent = t;
+    c.onclick = () => { document.getElementById("movieInput").value = t; fetchRecs(); };
+    chipsCon.appendChild(c);
+  });
+
+  // Autocomplete
+  const input = document.getElementById("movieInput");
+  const sug   = document.getElementById("suggestions");
+
+  input.addEventListener("input", () => {
+    const q = input.value.toLowerCase().trim();
+    sug.innerHTML = "";
+    if (!q) { sug.style.display = "none"; return; }
+    const matches = ALL_TITLES.filter(t => t.toLowerCase().includes(q)).slice(0, 8);
+    if (!matches.length) { sug.style.display = "none"; return; }
+    matches.forEach(m => {
+      const d = document.createElement("div");
+      d.textContent = m;
+      d.onclick = () => { input.value = m; sug.style.display = "none"; fetchRecs(); };
+      sug.appendChild(d);
+    });
+    sug.style.display = "block";
+  });
+
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".search-box")) sug.style.display = "none";
+  });
+
+  input.addEventListener("keydown", e => { if (e.key === "Enter") fetchRecs(); });
+
+  // Fetch Recommendations
+  async function fetchRecs() {
+    const title = input.value.trim();
+    sug.style.display = "none";
+    if (!title) return;
+
+    document.getElementById("results").innerHTML = "";
+    document.getElementById("matched-title").style.display = "none";
+    document.getElementById("popularSection").style.display = "none";
+    document.getElementById("status").className = "";
+    document.getElementById("status").innerHTML = '<div class="spinner"></div><p style="margin-top:10px">Finding similar movies…</p>';
+
+    try {
+      const res  = await fetch("/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title })
+      });
+      const data = await res.json();
+
+      document.getElementById("status").innerHTML = "";
+
+      if (data.error) {
+        document.getElementById("status").className = "error";
+        document.getElementById("status").textContent = "⚠ " + data.error;
+        document.getElementById("popularSection").style.display = "block";
+        return;
+      }
+
+      document.getElementById("matchedText").textContent = data.matched_title;
+      document.getElementById("matched-title").style.display = "block";
+
+      const container = document.getElementById("results");
+      // Max similarity for bar scaling
+      const maxSim = Math.max(...data.recommendations.map(r => r.similarity));
+
+      data.recommendations.forEach((r, i) => {
+        const pct = maxSim > 0 ? Math.round((r.similarity / maxSim) * 100) : 0;
+        const genres = r.genres.split(" ").map(g => `<span class="genre-tag">${g}</span>`).join("");
+        const delay  = i * 60;
+        const stars  = "★".repeat(Math.round(r.rating / 2)) + "☆".repeat(5 - Math.round(r.rating / 2));
+
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.animationDelay = delay + "ms";
+        card.innerHTML = `
+          <div class="card-rank"># ${i + 1} Match</div>
+          <div class="card-title">${r.title}</div>
+          <div class="card-genres">${genres}</div>
+          <div class="card-meta">
+            <span class="year">📅 ${r.year}</span>
+            <span class="rating">⭐ ${r.rating.toFixed(1)}</span>
+          </div>
+          <div class="sim-bar">
+            <div class="sim-bar-fill" style="width:0%" data-pct="${pct}"></div>
+          </div>
+          <div class="sim-label">Similarity: ${(r.similarity * 100).toFixed(1)}%</div>
+        `;
+        container.appendChild(card);
+
+        // Animate bars after paint
+        setTimeout(() => {
+          card.querySelector(".sim-bar-fill").style.width = pct + "%";
+        }, 100 + delay);
+      });
+
+    } catch(err) {
+      document.getElementById("status").className = "error";
+      document.getElementById("status").textContent = "Server error. Make sure Flask is running.";
+    }
+  }
+</script>
+</body>
+</html>
